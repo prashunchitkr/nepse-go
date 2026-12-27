@@ -8,28 +8,31 @@ import (
 )
 
 func main() {
+	ctx := context.Background()
+
 	client, err := nepse.NewClient()
 	if err != nil {
-		log.Fatalln("error initializing client")
+		log.Fatalln("error initializing client:", err)
 	}
 
-	log.Println("Client Initialized")
-
-	summary, err := client.GetNepseIndex(context.Background())
+	indices, err := client.GetNepseIndex(ctx)
 	if err != nil {
-		log.Fatalln("error getting summary:", err)
+		log.Fatalln("error getting indices:", err)
+	}
+	for _, index := range indices {
+		log.Printf("%s: %.2f", index.Index, index.CurrentValue)
 	}
 
-	for _, index := range summary {
-		log.Printf("%s: %f", index.Index, index.CurrentValue)
-	}
-
-	securities, err := client.GetSecurities(context.Background(), false)
+	securities, err := client.GetSecurities(ctx, true)
 	if err != nil {
 		log.Fatalln("error getting securities:", err)
 	}
+	log.Printf("%d listed securities", len(securities))
 
-	for _, security := range securities {
-		log.Printf("%s", security.Name)
+	price, err := client.GetLivePrice(ctx, "NABIL")
+	if err != nil {
+		log.Fatalln("error getting live price:", err)
 	}
+	log.Printf("%s: LTP %.2f (%+.2f%%) as of %s",
+		price.Symbol, price.LastTradedPrice, price.PercentageChange, price.LastUpdatedDateTime)
 }

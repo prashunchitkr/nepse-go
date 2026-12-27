@@ -1,55 +1,92 @@
-// Package nepse
+// Package nepse is a client for the Nepal Stock Exchange (NEPSE) web API.
 package nepse
 
 import (
-	"context"
 	"crypto/tls"
+	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/prashunchitkr/nepse-go/internal/auth"
-	"github.com/prashunchitkr/nepse-go/internal/client"
-	"github.com/prashunchitkr/nepse-go/internal/endpoints"
-	"github.com/prashunchitkr/nepse-go/internal/models"
-	"github.com/prashunchitkr/nepse-go/internal/session"
 	"github.com/prashunchitkr/nepse-go/internal/transport"
 )
 
-const defaultBaseURL = "https://nepalstock.com.np"
+const (
+	defaultBaseURL = "https://nepalstock.com.np"
+	defaultTimeout = 30 * time.Second
+)
 
-type Option func(client *Client)
-
+// Client is a NEPSE API client. It is safe for concurrent use.
 type Client struct {
-	marketService *endpoints.MarketService
+	httpClient *http.Client
+	baseURL    string
 }
 
-func NewClient(options ...Option) (*Client, error) {
-	tr := &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-	}
-	sess := session.NewManager()
-	publicHTTP := &http.Client{
-		Timeout:   5 * time.Second,
-		Transport: transport.NewNepsePublicTransport(tr),
-	}
-	authMgr := auth.NewManager(sess, publicHTTP, defaultBaseURL)
-	apiHTTP := &http.Client{
-		Timeout:   5 * time.Second,
-		Transport: transport.NewNepseAuthTransport(tr, authMgr),
-	}
-	c := client.NewClient(apiHTTP, sess, authMgr, defaultBaseURL)
+type config struct {
+	baseURL     string
+	timeout     time.Duration
+	transport   http.RoundTripper
+	insecureTLS bool
+}
 
-	markerService := endpoints.NewMarketService(c)
+// Option configures a Client.
+type Option func(*config)
+
+// WithBaseURL sets the API base URL, e.g. to point the client at a test server.
+func WithBaseURL(baseURL string) Option {
+	return func(c *config) { c.baseURL = baseURL }
+}
+
+// WithTimeout sets the timeout for each HTTP request. The default is 30s.
+func WithTimeout(d time.Duration) Option {
+	return func(c *config) { c.timeout = d }
+}
+
+// WithTransport sets the underlying HTTP transport. The client wraps it to add
+// NEPSE's headers and authentication.
+func WithTransport(rt http.RoundTripper) Option {
+	return func(c *config) { c.transport = rt }
+}
+
+// WithInsecureTLS disables TLS certificate verification. Use it only if
+// NEPSE's certificate fails to verify on your system. It is ignored when
+// WithTransport is given.
+func WithInsecureTLS() Option {
+	return func(c *config) { c.insecureTLS = true }
+}
+
+// NewClient returns a Client configured by the given options.
+func NewClient(options ...Option) (*Client, error) {
+	cfg := config{baseURL: defaultBaseURL, timeout: defaultTimeout}
+	for _, opt := range options {
+		opt(&cfg)
+	}
+
+	u, err := url.Parse(cfg.baseURL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, fmt.Errorf("nepse: invalid base URL %q", cfg.baseURL)
+	}
+	baseURL := strings.TrimRight(cfg.baseURL, "/")
+
+	base := cfg.transport
+	if base == nil {
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		if cfg.insecureTLS {
+			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // opt-in
+		}
+		base = tr
+	}
+	withHeaders := &transport.Headers{Base: base}
+
+	authenticator := auth.New(&http.Client{Timeout: cfg.timeout, Transport: withHeaders}, baseURL)
 
 	return &Client{
-		marketService: markerService,
+		httpClient: &http.Client{
+			Timeout:   cfg.timeout,
+			Transport: &auth.Transport{Base: withHeaders, Auth: authenticator},
+		},
+		baseURL: baseURL,
 	}, nil
-}
-
-func (c *Client) GetNepseIndex(ctx context.Context) ([]*models.NepseIndex, error) {
-	return c.marketService.GetNepseIndex(ctx)
-}
-
-func (c *Client) GetSecurities(ctx context.Context, nonDelisted bool) ([]*models.Security, error) {
-	return c.marketService.GetSecurities(ctx, nonDelisted)
 }
