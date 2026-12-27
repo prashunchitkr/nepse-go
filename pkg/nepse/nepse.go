@@ -16,6 +16,12 @@ import (
 const (
 	defaultBaseURL = "https://nepalstock.com.np"
 	defaultTimeout = 30 * time.Second
+
+	// NEPSE answers most requests in milliseconds but occasionally never
+	// answers one at all, so attempts are cut short and retried.
+	defaultAttempts       = 3
+	defaultAttemptTimeout = 8 * time.Second
+	retryBackoff          = 250 * time.Millisecond
 )
 
 // Client is a NEPSE API client. It is safe for concurrent use. It caches
@@ -27,10 +33,12 @@ type Client struct {
 }
 
 type config struct {
-	baseURL     string
-	timeout     time.Duration
-	transport   http.RoundTripper
-	insecureTLS bool
+	baseURL        string
+	timeout        time.Duration
+	attempts       int
+	attemptTimeout time.Duration
+	transport      http.RoundTripper
+	insecureTLS    bool
 }
 
 // Option configures a Client.
@@ -41,9 +49,24 @@ func WithBaseURL(baseURL string) Option {
 	return func(c *config) { c.baseURL = baseURL }
 }
 
-// WithTimeout sets the timeout for each HTTP request. The default is 30s.
+// WithTimeout sets the time limit for each call, retries included. The
+// default is 30s.
 func WithTimeout(d time.Duration) Option {
 	return func(c *config) { c.timeout = d }
+}
+
+// WithRetries sets how many times a call is tried in all when NEPSE drops a
+// request or does not start answering within the attempt timeout. The
+// default is 3; 1 disables retries.
+func WithRetries(attempts int) Option {
+	return func(c *config) { c.attempts = attempts }
+}
+
+// WithAttemptTimeout sets how long one attempt may wait for NEPSE to start
+// answering before it is abandoned and retried. The default is 8s. Keep
+// attempts × attempt timeout within the timeout set by WithTimeout.
+func WithAttemptTimeout(d time.Duration) Option {
+	return func(c *config) { c.attemptTimeout = d }
 }
 
 // WithTransport sets the underlying HTTP transport. The client wraps it to add
@@ -61,7 +84,12 @@ func WithInsecureTLS() Option {
 
 // NewClient returns a Client configured by the given options.
 func NewClient(options ...Option) (*Client, error) {
-	cfg := config{baseURL: defaultBaseURL, timeout: defaultTimeout}
+	cfg := config{
+		baseURL:        defaultBaseURL,
+		timeout:        defaultTimeout,
+		attempts:       defaultAttempts,
+		attemptTimeout: defaultAttemptTimeout,
+	}
 	for _, opt := range options {
 		opt(&cfg)
 	}
@@ -80,7 +108,13 @@ func NewClient(options ...Option) (*Client, error) {
 		}
 		base = tr
 	}
-	withHeaders := &transport.Headers{Base: base}
+	retrying := &transport.Retry{
+		Base:           base,
+		Attempts:       cfg.attempts,
+		AttemptTimeout: cfg.attemptTimeout,
+		Backoff:        retryBackoff,
+	}
+	withHeaders := &transport.Headers{Base: retrying}
 
 	authenticator := auth.New(&http.Client{Timeout: cfg.timeout, Transport: withHeaders}, baseURL)
 
