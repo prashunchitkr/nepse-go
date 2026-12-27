@@ -1,7 +1,10 @@
-all: build-example
+all: build-examples
 
-build-example:
-	go build -o build/example ./cmd/example/main.go
+build-examples:
+	go build -o build/cli ./examples/cli
 
-run-example:
-	go run ./cmd/example
+run-cli:
+	go run ./examples/cli
+
+test:
+	go test -race ./...

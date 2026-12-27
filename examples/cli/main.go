@@ -1,6 +1,6 @@
-// Command example shows a market overview and the details of one scrip.
+// Example cli shows a market overview and the details of one scrip.
 //
-//	go run ./cmd/example -symbol NABIL
+//	go run ./examples/cli -symbol NABIL
 package main
 
 import (
