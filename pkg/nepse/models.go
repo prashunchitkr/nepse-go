@@ -84,16 +84,73 @@ func (p *LivePrice) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	raw := bytes.Trim(aux.SecurityID, `"`)
-	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
-		return nil
+	id, err := parseSecurityID(aux.SecurityID)
+	p.SecurityID = id
+	return err
+}
+
+// SecurityDetail is the detail page data of one security.
+type SecurityDetail struct {
+	Info  SecurityInfo  `json:"securityData"`
+	Trade SecurityTrade `json:"securityMcsData"`
+}
+
+// SecurityInfo describes a security.
+type SecurityInfo struct {
+	ID               uint32 `json:"id"`
+	Symbol           string `json:"symbol"`
+	SecurityName     string `json:"securityName"`
+	ActiveStatus     string `json:"activeStatus"`
+	PermittedToTrade string `json:"permittedToTrade"` // "Y" or "N"
+	Email            string `json:"email"`
+	Sector           string `json:"sector"`
+}
+
+// SecurityTrade is a security's trading data for its latest business day.
+type SecurityTrade struct {
+	SecurityID          uint32  `json:"securityId"`
+	BusinessDate        string  `json:"businessDate"` // e.g. "2026-12-23"
+	OpenPrice           float64 `json:"openPrice"`
+	HighPrice           float64 `json:"highPrice"`
+	LowPrice            float64 `json:"lowPrice"`
+	ClosePrice          float64 `json:"closePrice"`
+	LastTradedPrice     float64 `json:"lastTradedPrice"`
+	PreviousClose       float64 `json:"previousClose"`
+	TotalTradeQuantity  uint64  `json:"totalTradeQuantity"`
+	TotalTrades         uint64  `json:"totalTrades"`
+	FiftyTwoWeekHigh    float64 `json:"fiftyTwoWeekHigh"`
+	FiftyTwoWeekLow     float64 `json:"fiftyTwoWeekLow"`
+	LastUpdatedDateTime string  `json:"lastUpdatedDateTime"`
+}
+
+// UnmarshalJSON accepts securityId as either a JSON string ("131") or a number (131).
+func (t *SecurityTrade) UnmarshalJSON(data []byte) error {
+	type alias SecurityTrade
+	aux := struct {
+		*alias
+		SecurityID json.RawMessage `json:"securityId"`
+	}{alias: (*alias)(t)}
+
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
 	}
 
-	id, err := strconv.ParseUint(string(raw), 10, 32)
+	id, err := parseSecurityID(aux.SecurityID)
+	t.SecurityID = id
+	return err
+}
+
+// parseSecurityID parses a security ID sent as a JSON string or number.
+// A missing or null ID gives 0.
+func parseSecurityID(raw json.RawMessage) (uint32, error) {
+	s := bytes.Trim(raw, `"`)
+	if len(s) == 0 || bytes.Equal(s, []byte("null")) {
+		return 0, nil
+	}
+
+	id, err := strconv.ParseUint(string(s), 10, 32)
 	if err != nil {
-		return fmt.Errorf("nepse: invalid securityId %s: %w", aux.SecurityID, err)
+		return 0, fmt.Errorf("nepse: invalid securityId %s: %w", raw, err)
 	}
-	p.SecurityID = uint32(id)
-
-	return nil
+	return uint32(id), nil
 }

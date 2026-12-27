@@ -18,10 +18,12 @@ const (
 	defaultTimeout = 30 * time.Second
 )
 
-// Client is a NEPSE API client. It is safe for concurrent use.
+// Client is a NEPSE API client. It is safe for concurrent use. It caches
+// its auth token and the symbol-to-ID table, so create one and share it.
 type Client struct {
 	httpClient *http.Client
 	baseURL    string
+	symbols    *symbolCache
 }
 
 type config struct {
@@ -88,5 +90,6 @@ func NewClient(options ...Option) (*Client, error) {
 			Transport: &auth.Transport{Base: withHeaders, Auth: authenticator},
 		},
 		baseURL: baseURL,
+		symbols: newSymbolCache(),
 	}, nil
 }

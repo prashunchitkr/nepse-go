@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -16,6 +17,17 @@ const liveMarketJSON = `[null,{"securityId":"9301","securityName":"Shreenagar Ag
 // newTestClient serves the prove endpoint plus the given API routes.
 func newTestClient(t *testing.T, routes map[string]string) *Client {
 	t.Helper()
+	c, _ := newCountingTestClient(t, routes)
+	return c
+}
+
+// newCountingTestClient is newTestClient that also reports how many times
+// each API path was requested.
+func newCountingTestClient(t *testing.T, routes map[string]string) (*Client, func(path string) int) {
+	t.Helper()
+
+	var mu sync.Mutex
+	hits := map[string]int{}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/authenticate/prove" {
@@ -26,6 +38,9 @@ func newTestClient(t *testing.T, routes map[string]string) *Client {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		mu.Lock()
+		hits[r.URL.Path]++
+		mu.Unlock()
 		body, ok := routes[r.URL.Path]
 		if !ok {
 			http.Error(w, "not found", http.StatusNotFound)
@@ -39,7 +54,11 @@ func newTestClient(t *testing.T, routes map[string]string) *Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c
+	return c, func(path string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return hits[path]
+	}
 }
 
 func TestGetLivePrice(t *testing.T) {
