@@ -40,6 +40,21 @@ type Security struct {
 	ActiveStatus string `json:"activeStatus"`
 }
 
+// Company is a listed company with its sector. Company.ID is the same as
+// Security.ID for the company's security.
+type Company struct {
+	ID             uint32 `json:"id"`
+	Symbol         string `json:"symbol"`
+	CompanyName    string `json:"companyName"`
+	SecurityName   string `json:"securityName"`
+	Status         string `json:"status"` // "A", "D" or "S" (active, delisted, suspended)
+	Email          string `json:"companyEmail"`
+	Website        string `json:"website"`
+	Sector         string `json:"sectorName"`     // e.g. "Commercial Banks"
+	RegulatoryBody string `json:"regulatoryBody"` // e.g. "Nepal Rastra Bank"
+	InstrumentType string `json:"instrumentType"` // e.g. "Equity", "Mutual Funds"
+}
+
 // MarketStatus says whether the market is open.
 type MarketStatus struct {
 	// State is NEPSE's raw status, e.g. "OPEN" or "CLOSE".

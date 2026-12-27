@@ -29,6 +29,12 @@ func (c *Client) GetSecurities(ctx context.Context, nonDelisted bool) ([]*Securi
 	return getJSON[[]*Security](ctx, c, "/api/nots/security?"+query.Encode())
 }
 
+// GetCompanies returns every listed company, delisted included, with its
+// sector and contact details.
+func (c *Client) GetCompanies(ctx context.Context) ([]*Company, error) {
+	return getJSON[[]*Company](ctx, c, "/api/nots/company/list")
+}
+
 // GetSecurity returns the detail page data of the security with the given ID,
 // as found in Security.ID.
 func (c *Client) GetSecurity(ctx context.Context, id uint32) (*SecurityDetail, error) {

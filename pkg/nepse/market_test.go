@@ -119,3 +119,23 @@ func TestSymbolCacheRefresh(t *testing.T) {
 	}
 	<-s.sem
 }
+
+func TestGetCompanies(t *testing.T) {
+	c := newTestClient(t, map[string]string{
+		"/api/nots/company/list": `[{"id":131,"companyName":"Nabil Bank Limited","symbol":"NABIL","securityName":"Nabil Bank Limited","status":"A","companyEmail":"company.affairs@nabilbank.com","website":"www.nabilbank.com","sectorName":"Commercial Banks","regulatoryBody":"Nepal Rastra Bank","instrumentType":"Equity"}]`,
+	})
+
+	companies, err := c.GetCompanies(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := Company{
+		ID: 131, Symbol: "NABIL", CompanyName: "Nabil Bank Limited", SecurityName: "Nabil Bank Limited",
+		Status: "A", Email: "company.affairs@nabilbank.com", Website: "www.nabilbank.com",
+		Sector: "Commercial Banks", RegulatoryBody: "Nepal Rastra Bank", InstrumentType: "Equity",
+	}
+	if len(companies) != 1 || *companies[0] != want {
+		t.Errorf("got %+v, want %+v", companies, want)
+	}
+}
