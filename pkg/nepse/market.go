@@ -12,6 +12,11 @@ import (
 // live market data, e.g. because it has not traded today.
 var ErrSymbolNotFound = errors.New("nepse: symbol not found in live market")
 
+// GetMarketStatus returns whether the market is open.
+func (c *Client) GetMarketStatus(ctx context.Context) (*MarketStatus, error) {
+	return getJSON[*MarketStatus](ctx, c, "/api/nots/nepse-data/market-open")
+}
+
 // GetNepseIndex returns the current values of NEPSE's main indices.
 func (c *Client) GetNepseIndex(ctx context.Context) ([]*NepseIndex, error) {
 	return getJSON[[]*NepseIndex](ctx, c, "/api/nots/nepse-index")

@@ -40,6 +40,19 @@ type Security struct {
 	ActiveStatus string `json:"activeStatus"`
 }
 
+// MarketStatus says whether the market is open.
+type MarketStatus struct {
+	// State is NEPSE's raw status, e.g. "OPEN" or "CLOSE".
+	State string `json:"isOpen"`
+	// AsOf is when the status was last set, in Nepal time (no zone), e.g. "2026-12-23T15:00:00".
+	AsOf string `json:"asOf"`
+}
+
+// IsOpen reports whether the market is open for trading.
+func (s *MarketStatus) IsOpen() bool {
+	return s.State == "OPEN"
+}
+
 // LivePrice is the live trading snapshot of one security.
 type LivePrice struct {
 	SecurityID          uint32  `json:"securityId"`
